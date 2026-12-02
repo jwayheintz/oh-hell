@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Oh Hell · Family Card Night</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♠</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Welcome -->
+<section id="welcome" class="screen">
+  <div class="welcome-card">
+    <div class="logo"><span>♠</span><span class="red">♥</span><span>♣</span><span class="red">♦</span></div>
+    <h1>Oh Hell</h1>
+    <p class="tagline">Family card night, from anywhere.</p>
+    <label for="nameInput">Your name</label>
+    <input id="nameInput" maxlength="20" autocomplete="off" placeholder="e.g. Grandma">
+    <button id="createBtn" class="primary big">Start a new table</button>
+    <div class="or"><span>or join a table</span></div>
+    <div class="join-row">
+      <input id="codeInput" maxlength="4" autocomplete="off" placeholder="CODE" aria-label="Room code">
+      <button id="joinBtn" class="big">Join</button>
+    </div>
+    <p id="welcomeError" class="error" role="alert"></p>
+  </div>
+</section>
+
+<!-- Waiting room -->
+<section id="waiting" class="screen hidden">
+  <div class="waiting-card">
+    <p class="muted">Table code</p>
+    <div id="roomCode" class="room-code">----</div>
+    <button id="copyLinkBtn" class="small">Copy invite link</button>
+    <span id="copyMsg" class="muted small-text"></span>
+    <h2>Players <span id="playerCount" class="muted"></span></h2>
+    <ul id="waitingPlayers" class="waiting-players"></ul>
+    <div class="cam-row">
+      <button id="waitingCamBtn" class="primary">Turn on camera &amp; mic</button>
+    </div>
+    <p class="muted small-text">Oh Hell needs 3 to 7 players. The host starts the game when everyone is here.</p>
+    <button id="startBtn" class="primary big" disabled>Start game</button>
+    <p id="waitingNote" class="muted"></p>
+    <p id="waitingError" class="error" role="alert"></p>
+  </div>
+</section>
+
+<!-- Game table -->
+<section id="table" class="screen hidden">
+  <header class="topbar">
+    <div class="tb-left"><strong>Oh Hell</strong> <span class="muted">· Table <span id="tbCode"></span></span></div>
+    <div class="tb-mid">
+      <span id="tbRound"></span>
+      <span class="tb-trump" title="The OBAMA suit beats every other suit"><span class="tb-trump-lbl">OBAMA</span><span id="tbTrump"></span></span>
+      <span id="tbBids"></span>
+    </div>
+    <div class="tb-right">
+      <button id="camBtn" class="small" title="Camera">📷 Camera</button>
+      <button id="micBtn" class="small" title="Microphone">🎤 Mic</button>
+      <button id="scoreBtn" class="small">Scorecard</button>
+    </div>
+  </header>
+
+  <main class="main">
+    <div id="felt" class="felt-area">
+      <div class="felt"></div>
+      <div id="seats"></div>
+      <div id="trick"></div>
+      <div id="center" class="center"></div>
+    </div>
+    <aside class="sidebar">
+      <h3>Scores</h3>
+      <table id="scoreMini" class="score-mini"></table>
+      <h3>Table talk</h3>
+      <ul id="log" class="log"></ul>
+      <form id="chatForm" class="chat"><input id="chatInput" maxlength="200" placeholder="Say something…" autocomplete="off"><button>Send</button></form>
+    </aside>
+  </main>
+
+  <footer class="hand-area">
+    <div id="handMsg" class="hand-msg"></div>
+    <div id="hand" class="hand"></div>
+  </footer>
+</section>
+
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true"><div id="modalBody" class="modal-body"></div></div>
+<div id="banner" class="banner hidden"></div>
+<div id="toast" class="toast hidden"></div>
+
+<script src="client.js"></script>
+</body>
+</html>
