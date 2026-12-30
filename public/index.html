@@ -39,6 +39,7 @@
     <div class="cam-row">
       <button id="waitingCamBtn" class="primary">Turn on camera &amp; mic</button>
     </div>
+    <div id="waitingVideos" class="waiting-videos"></div>
     <p class="muted small-text">Oh Hell needs 3 to 7 players. The host starts the game when everyone is here.</p>
     <button id="startBtn" class="primary big" disabled>Start game</button>
     <p id="waitingNote" class="muted"></p>
@@ -70,11 +71,12 @@
       <div id="center" class="center"></div>
     </div>
     <aside class="sidebar">
+      <div id="endBox" class="end-box hidden"></div>
       <h3>Scores</h3>
       <table id="scoreMini" class="score-mini"></table>
-      <h3>Table talk</h3>
-      <ul id="log" class="log"></ul>
-      <form id="chatForm" class="chat"><input id="chatInput" maxlength="200" placeholder="Say something…" autocomplete="off"><button>Send</button></form>
+      <h3>Round by round</h3>
+      <div class="history-wrap"><table id="history" class="history"></table></div>
+      <p class="muted small-text history-note">Green = made their bid. Tap Scorecard for bids &amp; tricks.</p>
     </aside>
   </main>
 

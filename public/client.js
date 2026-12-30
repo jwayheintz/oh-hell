@@ -7,7 +7,7 @@ const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
 const SUIT_NAME = { S: 'Spades', H: 'Hearts', D: 'Diamonds', C: 'Clubs' };
 const RANK = r => ({ 11: 'J', 12: 'Q', 13: 'K', 14: 'A' }[r] || String(r));
 const isRed = s => s === 'H' || s === 'D';
-const cid = c => c.s + c.r;
+const cid = c => (c.back ? 'back' : c.s + c.r);
 
 let ws = null, state = null, myId = null, selected = null, lastTurnKey = null, reconnectTimer = null;
 let session = JSON.parse(sessionStorage.getItem('ohhell') || 'null'); // {code, token, name}
@@ -108,6 +108,20 @@ function renderWaiting() {
     ? (connected < 3 ? `Waiting for at least ${3 - connected} more player${3 - connected > 1 ? 's' : ''}…` : 'Everyone here? Start when ready!')
     : `Waiting for ${nameById(state.hostId)} to start the game…`;
   $('waitingCamBtn').textContent = Video.local ? 'Camera is on ✓' : 'Turn on camera & mic';
+  renderWaitingVideos();
+}
+
+// Everyone's camera, shown while waiting for the game to start
+function renderWaitingVideos() {
+  const box = $('waitingVideos');
+  const ps = state.players.filter(p => p.connected);
+  box.innerHTML = ps.map(p => `<div class="wtile"><div class="tile"><div class="avatar">${esc((p.name || '?').slice(0, 1).toUpperCase())}</div>` +
+    `<div class="vslot" data-id="${esc(p.id)}"></div></div><div class="wname">${esc(p.name)}${p.id === myId ? ' (you)' : ''}</div></div>`).join('');
+  box.querySelectorAll('.vslot').forEach(slot => {
+    const id = slot.dataset.id, v = Video.elementFor(id);
+    if (v) { slot.appendChild(v); if (v.paused) v.play().catch(() => {}); }
+    slot.previousElementSibling.style.display = v && Video.isLive(id) ? 'none' : 'flex';
+  });
 }
 
 // ------------------------------------------------------------ Rendering
@@ -115,6 +129,7 @@ function nameById(id) { const p = state && state.players.find(x => x.id === id);
 function seatName(seat) { return nameById(state.seats[seat]); }
 
 function cardHTML(c, extra = '') {
+  if (c.back) return `<div class="card back ${extra}" data-id="back"><div class="backmark">?</div></div>`;
   const face = c.r > 10 ? ' face' : '';
   return `<div class="card${isRed(c.s) ? ' red' : ''}${face} ${extra}" data-id="${cid(c)}">` +
     `<div class="corner">${RANK(c.r)}<small>${SUIT[c.s]}</small></div>` +
@@ -157,8 +172,10 @@ function renderTable() {
   renderSeats(g);
   renderTrick(g);
   renderCenter(g, me);
+  placeCenter();
   renderSidebar(g, me);
   renderModal(g);
+  document.body.classList.toggle('game-over', g.phase === 'gameOver');
 
   // Turn chime (re-layout seats on window resize too)
   const key = `${g.round}-${g.phase}-${g.turn}-${g.trick.length}`;
@@ -195,6 +212,8 @@ function renderSeats(g, again) {
     const pos = seatPos(seat, radii.x, radii.y);
     el.style.left = pos.x + '%'; el.style.top = pos.y + '%';
     el.classList.toggle('turn', g.turn === seat && (g.phase === 'bidding' || g.phase === 'playing'));
+    const wonTrick = g.phase === 'trickDone' && g.lastTrick && g.lastTrick.winner === seat;
+    el.classList.toggle('won', !!wonTrick);
     el.querySelector('.avatar').textContent = (p.name || '?').slice(0, 1).toUpperCase();
     el.querySelector('.nm').textContent = p.name + (id === myId ? ' (you)' : '');
     const bid = g.bids[seat];
@@ -205,10 +224,13 @@ function renderSeats(g, again) {
     el.querySelector('.badges').innerHTML =
       (g.dealer === seat ? '<span class="badge dealer">DEALER</span>' : '') +
       (!p.connected ? '<span class="badge away">AWAY</span>' : '');
+    let wb = el.querySelector('.wonbadge');
+    if (wonTrick && !wb) { wb = document.createElement('div'); wb.className = 'wonbadge'; wb.textContent = '★ Won the trick!'; el.querySelector('.tile').appendChild(wb); }
+    if (!wonTrick && wb) wb.remove();
     // Attach video element (kept alive between renders)
     const slot = el.querySelector('.vslot');
     const v = Video.elementFor(id);
-    if (v && v.parentNode !== slot) { slot.innerHTML = ''; slot.appendChild(v); }
+    if (v && v.parentNode !== slot) { slot.innerHTML = ''; slot.appendChild(v); if (v.paused) v.play().catch(() => {}); }
     if (!v && slot.firstChild) slot.innerHTML = '';
     el.querySelector('.avatar').style.display = v && Video.isLive(id) ? 'none' : 'flex';
   });
@@ -249,14 +271,54 @@ function renderCenter(g, me) {
     c.querySelectorAll('[data-bid]').forEach(b => (b.onclick = () => send({ type: 'bid', value: Number(b.dataset.bid) })));
     return;
   }
+  if (g.phase === 'roundOver') {
+    const r = g.roundResult;
+    const made = state.seats.map((_, i) => i).filter(i => r.bids[i] === r.tricks[i]).map(seatName);
+    const next = g.roundSizes[g.round];
+    c.innerHTML = `<div class="roundbox"><h3>Round ${r.round} complete</h3>` +
+      `<div class="made">${made.length ? 'Made their bid: <b>' + esc(made.join(', ')) + '</b>' : 'Nobody made their bid!'}</div>` +
+      `<button class="primary" id="nextBtn">Deal round ${g.round + 1} (${next} card${next > 1 ? 's' : ''})</button></div>`;
+    $('nextBtn').onclick = () => send({ type: 'next-round' });
+    return;
+  }
+  if (g.phase === 'gameOver') {
+    c.innerHTML = `<div class="msg big">🏆 ${esc(winnerText(g))}</div>`;
+    return;
+  }
   let msg = '';
   if (g.phase === 'bidding') msg = `Waiting for ${esc(seatName(g.turn))} to bid…`;
   else if (g.phase === 'playing' && g.trick.length === 0) msg = g.turn === me ? 'Your lead!' : `${esc(seatName(g.turn))} leads…`;
-  else if (g.phase === 'trickDone') msg = '';
   // The turned-up card only shows while bidding, so it can't be mistaken for a played card
   const showTrump = g.phase === 'bidding';
   c.innerHTML = (showTrump ? `<div class="trumpshow"><span class="lbl">OBAMA</span>${cardHTML(g.trumpCard)}</div>` : '') +
     (msg ? `<div class="msg">${msg}</div>` : '');
+}
+
+// Put the center message in the open space between the players above and below it, shrinking it if needed,
+// so it never covers anyone's camera.
+function placeCenter() {
+  const c = $('center');
+  c.style.transform = 'translate(-50%, -50%)';
+  if (!layout || !c.firstElementChild) return;
+  const { w, h, tileW, tileH, radii } = layout;
+  const cw = c.offsetWidth, ch = c.offsetHeight;
+  const seatH = tileH - 14, seatW = tileW - 8;
+  let top = 0, bottom = h;
+  state.seats.forEach((_, s) => {
+    const p = seatPos(s, radii.x, radii.y);
+    const x = (p.x / 100) * w, y = (p.y / 100) * h;
+    if (Math.abs(x - w / 2) >= cw / 2 + seatW / 2) return; // not in line with the message
+    if (y < h / 2) top = Math.max(top, y + seatH / 2); else bottom = Math.min(bottom, y - seatH / 2);
+  });
+  const scale = Math.max(0.6, Math.min(1, (bottom - top - 12) / ch));
+  c.style.top = ((top + bottom) / 2) + 'px';
+  c.style.transform = `translate(-50%, -50%) scale(${scale})`;
+}
+
+function winnerText(g) {
+  const best = Math.max(...g.totals);
+  const winners = state.seats.map((_, s) => s).filter(s => g.totals[s] === best).map(seatName);
+  return `${winners.join(' & ')} win${winners.length > 1 ? '' : 's'} with ${best} points!`;
 }
 
 function renderHand(g, me) {
@@ -278,7 +340,12 @@ function renderHand(g, me) {
   }));
   const hm = $('handMsg');
   hm.className = 'hand-msg';
-  if (myTurnToPlay) {
+  if (g.blind && myTurnToPlay) {
+    hm.classList.add('go');
+    hm.textContent = selected ? 'Tap your card again to play it… and find out what it is!' : "Your turn: you're the dealer, so your card is a mystery. Tap it twice to play it.";
+  } else if (g.blind) {
+    hm.textContent = g.phase === 'bidding' && g.turn === me ? "You're the dealer: you can't see your card this round. Bid ↑" : "You're the dealer this round, so your card stays face down until you play it.";
+  } else if (myTurnToPlay) {
     hm.classList.add('go');
     const led = g.trick.length ? g.trick[0].card.s : null;
     hm.textContent = selected ? 'Tap the card again to play it.' :
@@ -292,10 +359,27 @@ function renderSidebar(g, me) {
   const order = state.seats.map((id, s) => s).sort((a, b) => g.totals[b] - g.totals[a]);
   $('scoreMini').innerHTML = order.map(s =>
     `<tr class="${s === me ? 'me' : ''}"><td>${esc(seatName(s))}</td><td class="num">${g.totals[s]}</td></tr>`).join('');
-  const log = $('log');
-  const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
-  log.innerHTML = state.log.map(l => `<li>${esc(l.text)}</li>`).join('');
-  if (atBottom) log.scrollTop = log.scrollHeight;
+
+  // Round-by-round history, always visible
+  const many = state.seats.length >= 6;
+  document.querySelector('.sidebar').classList.toggle('many', many);
+  const short = n => n.slice(0, many ? 3 : 5);
+  const head = state.seats.map((_, s) => `<th title="${esc(seatName(s))}">${esc(short(seatName(s)))}</th>`).join('');
+  const rows = g.history.map(r => `<tr><td class="rd">${r.handSize}<span class="${isRed(r.trump) ? 'red' : ''}">${SUIT[r.trump]}</span></td>` +
+    r.points.map((p, s) => `<td class="${r.bids[s] === r.tricks[s] ? 'made' : ''}" title="${esc(seatName(s))}: bid ${r.bids[s]}, won ${r.tricks[s]}">${p}</td>`).join('') + '</tr>').join('');
+  const upcoming = g.roundSizes.slice(g.history.length).map((n, i) =>
+    `<tr class="future${i === 0 && g.phase !== 'roundOver' && g.phase !== 'gameOver' ? ' now' : ''}"><td class="rd">${n}</td>${state.seats.map(() => '<td></td>').join('')}</tr>`).join('');
+  $('history').innerHTML = `<thead><tr><th class="rd" title="Cards dealt">${many ? '#' : 'Cards'}</th>${head}</tr></thead><tbody>${rows}${upcoming}</tbody>`;
+
+  // End of game: winner + new game button, here in the sidebar so it never covers anyone's camera
+  const end = $('endBox');
+  if (g.phase === 'gameOver') {
+    end.classList.remove('hidden');
+    end.innerHTML = `<div class="trophy">🏆 ${esc(winnerText(g))}</div>` +
+      (state.hostId === myId ? `<button class="primary" id="againBtn">Start a new game</button>`
+        : `<div class="muted small-text">${esc(nameById(state.hostId))} can start a new game when everyone's ready.</div>`);
+    const ab = $('againBtn'); if (ab) ab.onclick = () => send({ type: 'start' });
+  } else end.classList.add('hidden');
 }
 
 // ------------------------------------------------------------ Modals
@@ -304,35 +388,8 @@ $('scoreBtn').onclick = () => { modalMode = 'scorecard'; renderModal(state.game)
 $('modal').addEventListener('click', e => { if (e.target === $('modal') && modalMode === 'scorecard') { modalMode = null; renderModal(state.game); } });
 
 function renderModal(g) {
-  const m = $('modal'), body = $('modalBody');
-  if (g.phase === 'roundOver' || g.phase === 'gameOver') {
-    const r = g.roundResult;
-    const rows = state.seats.map((id, s) => {
-      const made = r.bids[s] === r.tricks[s];
-      return `<tr><td>${esc(seatName(s))}</td><td>${r.bids[s]}</td><td>${r.tricks[s]}</td>` +
-        `<td class="${made ? 'made' : 'miss'}">${made ? '+' + r.points[s] + ' ✓' : '+' + r.points[s]}</td><td><b>${g.totals[s]}</b></td></tr>`;
-    }).join('');
-    let html = `<h2>Round ${r.round} results</h2><p class="muted">${r.handSize} card${r.handSize > 1 ? 's' : ''} · OBAMA was ${chip(r.trumpCard)}</p>` +
-      `<table class="results"><tr><th>Player</th><th>Bid</th><th>Won</th><th>Points</th><th>Total</th></tr>${rows}</table>`;
-    if (g.phase === 'gameOver') {
-      const best = Math.max(...g.totals);
-      const winners = state.seats.map((_, s) => s).filter(s => g.totals[s] === best).map(seatName);
-      html = `<h2>🏆 Game over!</h2><p class="winner"><b>${esc(winners.join(' & '))}</b> win${winners.length > 1 ? '' : 's'} with ${best} points.</p>` +
-        scorecardHTML(g) + `<div class="modal-actions">` +
-        (state.hostId === myId ? `<button class="primary" id="againBtn">Play again</button>` : `<span class="muted">Waiting for ${esc(nameById(state.hostId))} to start a new game…</span>`) + `</div>`;
-    } else {
-      const next = g.roundSizes[g.round];
-      html += `<div class="modal-actions"><button class="small" id="fullCardBtn">Full scorecard</button><button class="primary" id="nextBtn">Deal round ${g.round + 1} (${next} card${next > 1 ? 's' : ''})</button></div>`;
-    }
-    body.innerHTML = html; m.classList.remove('hidden');
-    const nb = $('nextBtn'); if (nb) nb.onclick = () => send({ type: 'next-round' });
-    const ab = $('againBtn'); if (ab) ab.onclick = () => send({ type: 'start' });
-    const fb = $('fullCardBtn'); if (fb) fb.onclick = () => { modalMode = 'scorecard'; showScorecard(g); };
-    if (modalMode === 'scorecard') showScorecard(g);
-    return;
-  }
   if (modalMode === 'scorecard') { showScorecard(g); return; }
-  m.classList.add('hidden');
+  $('modal').classList.add('hidden');
 }
 
 function showScorecard(g) {
@@ -348,14 +405,6 @@ function scorecardHTML(g) {
   const tot = `<tr class="total"><td>Total</td>${g.totals.map(t => `<td>${t}</td>`).join('')}</tr>`;
   return `<table class="results scorecard"><tr><th>Round</th>${head}</tr>${rows || ''}${tot}</table>`;
 }
-
-// ------------------------------------------------------------ Chat
-$('chatForm').onsubmit = e => {
-  e.preventDefault();
-  const t = $('chatInput').value.trim();
-  if (t) send({ type: 'chat', text: t });
-  $('chatInput').value = '';
-};
 
 // ------------------------------------------------------------ Sound
 let audioCtx = null;
@@ -451,7 +500,7 @@ const Video = {
       const v = this.makeEl(id, false);
       const stream = new MediaStream(pc.getReceivers().map(r => r.track).filter(t => t.readyState === 'live'));
       v.srcObject = stream; v.play().catch(() => {});
-      if (state && state.game) renderSeats(state.game);
+      if (state && state.game) renderSeats(state.game); else if (state) renderWaitingVideos();
     };
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'failed' && st.offerer && this.peers.get(id) === st) this.offer(id, true);
@@ -515,4 +564,4 @@ $('camBtn').onclick = () => Video.toggleCamera();
 $('micBtn').onclick = () => Video.toggleMic();
 Video.updateButtons();
 
-window.addEventListener('resize', () => { if (state && state.game) renderSeats(state.game); });
+window.addEventListener('resize', () => { if (state && state.game) { renderSeats(state.game); placeCenter(); } });
