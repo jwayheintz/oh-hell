@@ -52,7 +52,7 @@ You'll use two free services: **GitHub** holds the code, **Render** runs it.
 
 ## House rules built in
 - 13 rounds: 7, 6, 5, 4, 3, 2, 1, 2, 3, 4, 5, 6, 7 cards.
-- After the deal, the next card is turned up and its suit is trump.
+- After the deal, the next card is turned up and its suit is trump (called "OBAMA" in the game).
 - Bidding goes clockwise from the dealer's left; the dealer bids last.
 - Minimum bid is 1 when 4-7 cards are dealt, 0 when 1-3 cards are dealt.
 - The dealer can't bid an amount that makes total bids equal the number of tricks.
@@ -60,6 +60,7 @@ You'll use two free services: **GitHub** holds the code, **Render** runs it.
 - Must follow suit if able; otherwise trump or discard.
 - Scoring: make your bid exactly = bid + 10. Miss = 1 point per trick taken.
 - The dealer moves one seat clockwise each round. The first dealer is random.
+- In the 1-card round, the dealer can't see their own card: it stays face down until they play it.
 
 ## For the curious (running it yourself)
 No packages to install. With Node.js 18+: `node server.js`, then open http://localhost:3000.

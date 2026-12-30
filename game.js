@@ -181,16 +181,24 @@ class Game {
     this.startRound();
   }
 
+  /** In 1-card rounds the dealer plays blind: they don't see their own card until it's played. */
+  isBlind(seat) {
+    return this.handSize === 1 && seat === this.dealer && seat >= 0 && this.hands[seat].length === 1;
+  }
+
   /** What a given seat is allowed to see. */
   view(seat) {
     const legal = this.phase === 'bidding' && seat === this.turn ? this.legalBids(seat) : null;
+    const blind = this.isBlind(seat);
     return {
       round: this.roundIndex + 1, totalRounds: this.totalRounds, handSize: this.handSize,
       roundSizes: ROUND_SIZES, phase: this.phase, dealer: this.dealer, turn: this.turn,
       trump: this.trump, trumpCard: this.trumpCard, bids: this.bids, tricks: this.tricks,
       totals: this.totals, trick: this.trick, lastTrick: this.lastTrick, leader: this.leader,
-      handCounts: this.hands.map(h => h.length), hand: seat >= 0 ? sortHand(this.hands[seat], this.trump) : [],
-      playable: seat >= 0 ? this.playable(seat).map(cardId) : [],
+      handCounts: this.hands.map(h => h.length),
+      hand: seat < 0 ? [] : blind ? [{ back: true }] : sortHand(this.hands[seat], this.trump),
+      playable: seat < 0 ? [] : blind ? (this.playable(seat).length ? ['back'] : []) : this.playable(seat).map(cardId),
+      blind,
       legalBids: legal, minBid: minBid(this.handSize), history: this.history, roundResult: this.roundResult,
     };
   }

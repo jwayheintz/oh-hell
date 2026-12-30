@@ -9,7 +9,7 @@ const { Game } = require('./game');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
-const TRICK_PAUSE_MS = Number(process.env.TRICK_PAUSE_MS || 2200);
+const TRICK_PAUSE_MS = Number(process.env.TRICK_PAUSE_MS || 3000);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 
 // ---------------------------------------------------------------- HTTP
@@ -227,7 +227,9 @@ function handleRoomMessage(room, player, msg, err) {
     case 'play': {
       if (!g) return;
       const seat = g.seatOf(player.id);
-      const card = { s: String(msg.card && msg.card.s), r: Number(msg.card && msg.card.r) };
+      // The blind dealer (1-card round) plays their face-down card without knowing what it is
+      const card = msg.card && msg.card.back && g.isBlind(seat) ? g.hands[seat][0]
+        : { s: String(msg.card && msg.card.s), r: Number(msg.card && msg.card.r) };
       const res = g.play(seat, card);
       if (res.trickComplete) {
         addLog(room, `${nameOf(room, res.winner)} won the trick.`);
@@ -280,4 +282,4 @@ setInterval(() => {
 }, 10 * 60 * 1000).unref();
 
 server.listen(PORT, () => console.log(`Oh Hell server running on http://localhost:${PORT}`));
-module.exports = { server };
+module.exports = { server, rooms, broadcastState };
